@@ -49,7 +49,9 @@ export function isoOrNull(epochMs: number | null): string | null {
  * the API hands out the prefixed one.
  */
 function shortUrl(base: string, row: LinkRow): string {
-  return row.path_prefix === null ? `${base}/${row.slug}` : `${base}/${row.path_prefix}/${row.slug}`;
+  return row.path_prefix === null
+    ? `${base}/${row.slug}`
+    : `${base}/${row.path_prefix}/${row.slug}`;
 }
 
 /**

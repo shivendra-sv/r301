@@ -23,7 +23,12 @@ export interface RedirectEntry {
 }
 
 export function redirectEntryFor(row: LinkRow): RedirectEntry {
-  const entry: RedirectEntry = { d: row.destination, t: row.redirect_type, x: row.expires_at, a: row.is_active };
+  const entry: RedirectEntry = {
+    d: row.destination,
+    t: row.redirect_type,
+    x: row.expires_at,
+    a: row.is_active,
+  };
 
   if (row.path_prefix !== null) {
     entry.pathPrefix = row.path_prefix;
