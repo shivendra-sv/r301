@@ -21,6 +21,11 @@ export interface CreateLinkOptions {
   body: CreateLinkInput;
   /** D12: attribution only — every live key still sees every link. */
   createdByKeyId: number;
+  /**
+   * D30: the creating key's path prefix. Copied, not referenced — a later change
+   * to the key never reaches a link it already made.
+   */
+  pathPrefix: string | null;
   /** Epoch ms for `created_at`/`updated_at`; the caller owns the clock. */
   at: number;
   /** Selects the short-link host the resource is rendered against. */
@@ -39,6 +44,7 @@ export async function createLink({
   kv,
   body,
   createdByKeyId,
+  pathPrefix,
   at,
   environment,
 }: CreateLinkOptions): Promise<LinkResource> {
@@ -63,6 +69,7 @@ export async function createLink({
     expiresAt: body.expires_at === undefined ? null : Date.parse(body.expires_at),
     externalId: body.external_id ?? null,
     createdByKeyId,
+    pathPrefix,
     at,
   }).catch((err: unknown) => {
     if (isSlugUniqueViolation(err)) {

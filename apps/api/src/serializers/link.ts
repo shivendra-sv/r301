@@ -44,6 +44,15 @@ export function isoOrNull(epochMs: number | null): string | null {
 }
 
 /**
+ * D30: a prefixed link is published under its prefix — the form a DLT-registered
+ * CTA (`https://r301.dev/<HEADER>/`) matches. The bare form still redirects, but
+ * the API hands out the prefixed one.
+ */
+function shortUrl(base: string, row: LinkRow): string {
+  return row.path_prefix === null ? `${base}/${row.slug}` : `${base}/${row.path_prefix}/${row.slug}`;
+}
+
+/**
  * Counts are deliberately absent (D26) — they belong to the stats endpoints,
  * which keeps one source of truth for them.
  */
@@ -54,7 +63,8 @@ export function serializeLink(
 ): LinkResource {
   return {
     slug: row.slug,
-    short_url: `${redirectBaseUrl(environment)}/${row.slug}`,
+    short_url: shortUrl(redirectBaseUrl(environment), row),
+    path_prefix: row.path_prefix,
     destination: row.destination,
     // The 0001_init CHECK constraint restricts this column to the four values
     // the contract names; TypeScript cannot see a SQL constraint.

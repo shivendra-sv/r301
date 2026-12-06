@@ -118,6 +118,7 @@ describe("POST /v1/links/batch (api-contract §batch, PRD §7.2)", () => {
         "expires_at",
         "external_id",
         "is_active",
+        "path_prefix",
         "redirect_type",
         "short_url",
         "slug",

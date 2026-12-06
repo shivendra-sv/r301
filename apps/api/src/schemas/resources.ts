@@ -21,9 +21,21 @@ export const linkResourceSchema = z
     short_url: z.string().meta({
       description:
         "The full short URL, ready to paste into a message. Built from the environment's "
-        + "redirect host, so a link created on staging returns a staging URL — never "
-        + "hand-assemble this from `slug` and a hard-coded host.",
+        + "redirect host, so a link created on staging returns a staging URL, and from the "
+        + "link's `path_prefix` when it has one (`https://r301.dev/{path_prefix}/{slug}`) — "
+        + "never hand-assemble this from `slug` and a hard-coded host.",
       example: "https://r301.dev/aB3xY9k",
+    }),
+    /** D30: copied from the creating key; immutable. */
+    path_prefix: z.string().nullable().meta({
+      description:
+        "The path prefix this link was created under, or `null` if none. It comes from the API "
+        + "key that created the link — it is not a request field — and it never changes "
+        + "afterwards, not even if the key's prefix does. When it is set, `short_url` is "
+        + "`https://r301.dev/{path_prefix}/{slug}`; the link also still answers at "
+        + "`https://r301.dev/{slug}`. The prefix is not a namespace: slugs stay unique across "
+        + "all links, prefixed or not. Matching is case-sensitive.",
+      example: null,
     }),
     destination: z.string().meta({
       description: "Where the link currently sends visitors, byte for byte as it was stored.",
@@ -78,6 +90,7 @@ export const linkResourceSchema = z
     example: {
       slug: "aB3xY9k",
       short_url: "https://r301.dev/aB3xY9k",
+      path_prefix: null,
       destination: "https://clinic.example.com/appt/9182?t=abc123",
       redirect_type: 302,
       is_active: true,
@@ -94,6 +107,7 @@ export const linkResourceSchema = z
 export const LINK_EXAMPLE = {
   slug: "aB3xY9k",
   short_url: "https://r301.dev/aB3xY9k",
+  path_prefix: null,
   destination: "https://clinic.example.com/appt/9182?t=abc123",
   redirect_type: 302,
   is_active: true,

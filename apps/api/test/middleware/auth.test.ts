@@ -120,8 +120,22 @@ describe("auth middleware — accepted requests", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      key: { id: seeded.id, environment: "live", prefix: seeded.prefix },
+      key: { id: seeded.id, environment: "live", prefix: seeded.prefix, pathPrefix: null },
     });
+  });
+
+  // D30: the create routes copy this onto the link, so auth must carry it.
+  it("attaches the key's path prefix when it has one", async () => {
+    const seeded = await seedKey();
+    await testEnv.DB.prepare("UPDATE api_keys SET path_prefix = 'CURSTX' WHERE id = ?1")
+      .bind(seeded.id)
+      .run();
+
+    const body = (await (await callProbe(bearer(seeded.key))).json()) as {
+      key: { pathPrefix: string | null };
+    };
+
+    expect(body.key.pathPrefix).toBe("CURSTX");
   });
 
   it("echoes key_prefix into the log line, and never the key itself", async () => {

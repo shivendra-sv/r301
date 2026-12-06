@@ -10,7 +10,7 @@ import type { ApiKeyRow, LinkRow } from "./types";
 export function findApiKeyByPrefix(db: D1Database, prefix: string): Promise<ApiKeyRow | null> {
   return db
     .prepare(
-      `SELECT id, key_hash, environment, revoked_at, last_used_at
+      `SELECT id, key_hash, environment, revoked_at, last_used_at, path_prefix
        FROM api_keys WHERE prefix = ?1`,
     )
     .bind(prefix)
@@ -37,6 +37,8 @@ export interface InsertLinkParams {
   expiresAt: number | null;
   externalId: string | null;
   createdByKeyId: number;
+  /** D30: the creating key's path prefix, copied as it stands now. */
+  pathPrefix: string | null;
   at: number;
 }
 
@@ -51,11 +53,20 @@ export function insertLink(db: D1Database, p: InsertLinkParams): Promise<LinkRow
     .prepare(
       `INSERT INTO links
          (slug, destination, redirect_type, expires_at, external_id,
-          created_by_key_id, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)
+          created_by_key_id, created_at, updated_at, path_prefix)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, ?8)
        RETURNING *`,
     )
-    .bind(p.slug, p.destination, p.redirectType, p.expiresAt, p.externalId, p.createdByKeyId, p.at)
+    .bind(
+      p.slug,
+      p.destination,
+      p.redirectType,
+      p.expiresAt,
+      p.externalId,
+      p.createdByKeyId,
+      p.at,
+      p.pathPrefix,
+    )
     .first<LinkRow>();
 }
 

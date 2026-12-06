@@ -172,6 +172,7 @@ function registerCreateLinkRoute(app: OpenAPIHono<AppEnv>, now: () => number): v
       kv: c.env.REDIRECTS,
       body,
       createdByKeyId: key.id,
+      pathPrefix: key.pathPrefix,
       at: now(),
       environment: c.env.ENVIRONMENT,
     });
