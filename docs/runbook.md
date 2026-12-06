@@ -117,6 +117,12 @@ gh secret set SMOKE_API_KEY_PRODUCTION
 ```bash
 pnpm mint-key --env production --name curastax-pilot
 ```
+- [ ] **DLT path prefix on the Curastax key (ADR D30)** — after a deploy that carries migration `0002`. Curastax's DLT Short URL CTA is `https://r301.dev/CURSTX/`, so every link its key creates must be published under that prefix. Name the key by its 20-char lookup prefix — never paste the key itself. Only links created **after** this get the prefix; existing links keep the bare form (which still redirects).
+```bash
+cd apps/api
+pnpm set-path-prefix --env production --key-prefix <20-char key prefix> --path-prefix CURSTX
+# undo: pnpm set-path-prefix --env production --key-prefix <20-char key prefix> --clear
+```
 
 ## Phase D — before the pilot goes live (M2 gate, §15, D21, D25)
 

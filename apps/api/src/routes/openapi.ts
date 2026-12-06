@@ -18,6 +18,12 @@ const API_DESCRIPTION = [
     + " separate host — `https://r301.dev/{slug}` — which takes no API key and is not described"
     + " here. A short link is live at its `short_url` the moment a create call returns.",
   "",
+  "If your API key carries a **path prefix**, every link it creates is published as"
+    + " `https://r301.dev/{path_prefix}/{slug}` — the shape an SMS sender registry such as India's"
+    + " DLT whitelists as `https://r301.dev/{path_prefix}/`. Such a link answers at both URLs; the"
+    + " prefixed one only with the prefix exactly as written. Prefixes are set on the key by the"
+    + " operator, never in a request.",
+  "",
   "## Authentication",
   "",
   "Send an API key as `Authorization: Bearer r301_live_…` on every `/v1` route except"
