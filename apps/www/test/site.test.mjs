@@ -390,7 +390,14 @@ test('the request sample parses and uses only real create fields', () => {
   assert.match(req.destination, /^https:\/\//, 'destination must be http(s)');
   assert.match(req.slug, /^[a-zA-Z0-9_-]{3,64}$/, 'slug must satisfy the contract pattern');
   assert.ok(req.tags.length <= 10, 'at most 10 tags');
-  assert.ok(Date.parse(req.expires_at) > Date.now(), 'the sample expires_at must stay in the future — the contract rejects a past one');
+  // D26.3: expires_at must be strictly in the future *at write time*. The
+  // sample's write time is its own response's created_at, a fixed instant, so
+  // this holds on any day the suite runs. Comparing against Date.now() expired
+  // with the sample date and would have failed every deploy from 1 Apr 2027
+  // (PROGRESS question 35).
+  const writtenAt = Date.parse(sample('response').created_at);
+  assert.ok(!Number.isNaN(writtenAt), 'the response sample needs a parseable created_at');
+  assert.ok(Date.parse(req.expires_at) > writtenAt, 'the sample expires_at must be after its own created_at — the contract rejects a past one');
 });
 
 test('the response sample is exactly the Link resource, and echoes the request', () => {
