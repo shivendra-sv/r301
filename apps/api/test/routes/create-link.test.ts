@@ -136,6 +136,7 @@ describe("POST /v1/links (api-contract §POST /v1/links)", () => {
         "expires_at",
         "external_id",
         "is_active",
+        "path_prefix",
         "redirect_type",
         "short_url",
         "slug",

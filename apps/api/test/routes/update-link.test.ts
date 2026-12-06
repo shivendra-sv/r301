@@ -12,7 +12,12 @@ beforeEach(async () => {
   key = await seedApiKey();
 });
 
-/** Well past any real clock this suite runs under, so the bump is unambiguous. */
+/**
+ * Both clocks are pinned. PATCH_AT used to be "well past any real clock" while
+ * links were created on the real one, so the bump assertion expired on
+ * 21 Sep 2026 (PROGRESS deviation 10).
+ */
+const CREATE_AT = 1_780_000_000_000;
 const PATCH_AT = 1_790_000_000_000;
 
 interface LinkBody {
@@ -34,7 +39,7 @@ interface ErrorBody {
 
 /** Created through the real POST route, so KV is written by production code. */
 async function createLink(body: Record<string, unknown> = {}): Promise<LinkBody> {
-  const res = await createApiApp().request(
+  const res = await createApiApp({ now: () => CREATE_AT }).request(
     "https://api.r301.dev/v1/links",
     {
       method: "POST",

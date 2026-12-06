@@ -81,6 +81,22 @@ Canonical text for D1–D25 lives in the PRD §5 (v1.0, signed off 31 Aug 2026) 
 
 **Consequences:** `docs/api-contract.md` (redirect-host table) and `docs/design.md` §routing updated; **prompt 12 implements the `/` redirect** and its test. The `/` redirect is housekeeping, not a slug: it is never counted (D21) and bypasses the UA denylist. Nothing else in the redirect matrix moves.
 
+## D30 — Per-key path prefix; the redirect edge also serves `/<prefix>/<slug>` · approved 6 Dec 2026 · amends D17 · asked in PROGRESS.md deviation log #11, questions #33–#35
+
+**Context:** the pilot tenant, Curastax, sends SMS in India. TRAI's DLT rules require every URL in an SMS to match a whitelisted CTA, and the registrar (STPL / smartping.live) stores a Short URL CTA as `https://<domain>/<HEADER>/`. Curastax's header is `CURSTX`, so its entry reads `https://r301.dev/CURSTX/`. D17 serves only exact, single-segment slugs (`https://r301.dev/<slug>`), so every Curastax SMS link fails send-time scrubbing. Shivendra's decision, 6 Dec 2026 — recorded here as approved, not re-litigated.
+
+**Decision:**
+1. An API key may carry an optional **path prefix** (`api_keys.path_prefix`, migration `0002`). It is not `api_keys.prefix`, which stays D11's 20-char key-lookup prefix.
+2. A prefix is `^[A-Za-z0-9]{3,16}$`, is not a reserved slug (checked case-insensitively, as D16), and is not `v1` or any other route segment the Worker serves (`src/services/path-prefix.ts`).
+3. Every link created with that key — single or batch — **copies** the prefix into `links.path_prefix` at creation. It is not a request field (strict schemas reject it, D22) and PATCH cannot change it. Changing or clearing a key's prefix does not rewrite links that already exist.
+4. The Link resource gains `path_prefix` (nullable). `short_url` is `https://<redirect host>/<path_prefix>/<slug>` for a prefixed link and unchanged otherwise, on every endpoint that serializes a link.
+5. The KV entry gains an optional `pathPrefix`, **omitted** when the link has none, so unprefixed entries stay byte-identical to v0.2.0's; an entry without it means "no prefix". D20 is unchanged: D1 commits first, the KV put is awaited, the D1 backfill carries the prefix, and nothing negative is cached.
+6. **D17 amendment:** the redirect edge adds `/:pathPrefix/:slug`, served only when the entry's prefix equals the requested one **exactly** (case-sensitive). Otherwise 404, including for a link with no prefix and for a wrong-case prefix. A malformed prefix 404s before any storage read; a mismatch is decided before the backfill, so it costs no KV write. Everything else is the bare path's code: evaluation order, 410, dropped query strings, HEAD parity, `Cache-Control`, 405 on other methods, and one count per click whichever path was used. The bare `/<slug>` keeps serving every link, prefixed or not, so links already sent keep working. `/CURSTX/`, `/CURSTX` and `/a/b/c` stay 404.
+7. Slugs stay globally unique. The prefix is not a namespace.
+8. Prefixes are set by local script (`pnpm --filter @r301/api set-path-prefix --env … --key-prefix <20-char> --path-prefix <P> | --clear`), consistent with D14: no key-management endpoints.
+
+**Consequences:** PRD §7.5/§9 and D17 stay as signed off; this row is the amendment record (the D29 precedent). `docs/api-contract.md`, `docs/design.md` §2–§4 and the OpenAPI document describe the prefixed path. Telemetry is unchanged (D23): the prefix may be logged, but the redirect log line carries only the route template `/:pathPrefix/:slug`. `0002` is additive and nullable, and v0.2.0's mint, auth and link-insert SQL are pinned verbatim against it (PRD §14 N−1). One rollback hazard is logged as question 33.
+
 ---
 
 ## Template for new rows

@@ -102,6 +102,7 @@ describe("GET /v1/links/{slug} (api-contract §GET /v1/links/{slug})", () => {
     expect(body).toEqual({
       slug: "aB3xY9k",
       short_url: "http://127.0.0.1:8787/aB3xY9k",
+      path_prefix: null,
       destination: "https://clinic.example.com/appt/9182?t=abc123",
       redirect_type: 301,
       is_active: true,

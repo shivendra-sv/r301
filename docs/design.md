@@ -17,15 +17,19 @@ Routing is by hostname inside the Worker: API hosts mount `/v1/*`; redirect host
 ## 2. Redirect path — the hot path (PRD §7.5, §10, D17)
 
 ```
-GET {redirect-host}/{slug}
+GET {redirect-host}/{slug}            (every link)
+GET {redirect-host}/{prefix}/{slug}   (a link whose path_prefix is exactly {prefix} — D30)
   1. Route housekeeping first: "/" → 302 to `https://www.r301.dev/` (D29); "/robots.txt" → "Disallow: /"; "/favicon.ico" → 204.
-  2. Parse slug: must match ^[a-zA-Z0-9_-]{3,64}$ (single segment, exact — "/abc/" and "/a/b" → 404).
-  3. KV get(slug) → JSON {d, t, x, a}.
-     hit  → evaluate below, respond. (~1 KV read, <1 ms CPU)
+  2. Parse slug: must match ^[a-zA-Z0-9_-]{3,64}$; a prefix, when present, ^[A-Za-z0-9]{3,16}$.
+     Exact segments — "/abc/", "/a/b/c", "/P/abc/" → 404 before any storage read.
+  3. KV get(slug) → JSON {d, t, x, a[, pathPrefix]}.
+     hit  → step 3a, evaluate below, respond. (~1 KV read, <1 ms CPU)
      miss → D1 SELECT (any row, live or tombstoned) →
               no row            → 404, DO NOT write KV (no negative caching, D20)
               deleted_at set    → 404, DO NOT backfill
-              else              → backfill KV {d,t,x,a} via waitUntil, evaluate below
+              else              → step 3a, then backfill KV via waitUntil, evaluate below
+  3a. Prefixed path only (D30): entry's pathPrefix (absent = none) !== {prefix} → 404.
+     Decided before the backfill, so a mismatch never writes KV. Case-sensitive.
   4. Evaluation order (D17): inactive (a=0) → 404; expired (x < now) → 410; else 30x redirect.
      Deactivation outranks expiry.
   5. Count (see §7) via ctx.waitUntil — never blocks the response (PRD §7.4).
@@ -44,7 +48,7 @@ All responses carry `X-Request-Id`. Query strings on the short URL are **dropped
 
 ## 3. KV/D1 contract (PRD §9, D20)
 
-KV namespace `REDIRECTS`: `slug → {"d": destination, "t": redirect_type, "x": expires_at|null, "a": 0|1}`.
+KV namespace `REDIRECTS`: `slug → {"d": destination, "t": redirect_type, "x": expires_at|null, "a": 0|1}`, plus `"pathPrefix": "<prefix>"` for a prefixed link (D30). The field is omitted — never `null` — when the link has none, so an unprefixed entry is byte-identical to v0.2.0's, and an entry without it (every entry v0.2.0 wrote) means "no prefix". Every write path (create, update, deactivate, backfill) builds the entry from the D1 row, so the prefix travels wherever the row does.
 
 - **Ordering invariant:** D1 commits first; then the KV put/delete is **awaited** in-request. KV failure → 500; the client's idempotent retry converges (KV puts are naturally idempotent). Never fire-and-forget a KV write: a silently failed put leaves a stale entry that backfill can never heal (stale ≠ miss).
 - Writes: create → put; update → put (new values); deactivate → put with `a:0`; delete/tombstone → KV delete.
@@ -59,11 +63,12 @@ KV namespace `REDIRECTS`: `slug → {"d": destination, "t": redirect_type, "x": 
 Authorization: Bearer r301_live_<32 base62>
   1. Missing/malformed header, or wrong shape → 401 unauthorized.
   2. prefix = first 20 chars of the presented key (D11).
-     SELECT id, key_hash, environment, revoked_at, last_used_at FROM api_keys WHERE prefix = ?
+     SELECT id, key_hash, environment, revoked_at, last_used_at, path_prefix FROM api_keys WHERE prefix = ?
   3. No row → 401. Compare sha256(presented) to key_hash with a constant-time compare
      (crypto.subtle.timingSafeEqual on equal-length buffers). Mismatch → 401.
   4. revoked_at set → 401. (Revocation is immediate — there is no key cache, D10.)
-  5. Attach key context {id, environment} to the request.
+  5. Attach key context {id, environment, prefix, pathPrefix} to the request. Create (single and
+     batch) copies pathPrefix onto the new link (D30); nothing else reads it.
   6. last_used_at: if NULL or > 1 h old (value already fetched in step 2), waitUntil an UPDATE.
      No extra state, ≤1 write/hour/key (§7.6).
 ```

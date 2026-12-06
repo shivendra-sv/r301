@@ -12,7 +12,8 @@
     "openapi:check": "tsx scripts/dump-openapi.ts --check",
     "smoke": "tsx scripts/smoke.ts",
     "mint-key": "tsx scripts/mint-key.ts",
-    "revoke-key": "tsx scripts/revoke-key.ts"
+    "revoke-key": "tsx scripts/revoke-key.ts",
+    "set-path-prefix": "tsx scripts/set-path-prefix.ts"
   },
   "dependencies": {
     "@hono/zod-openapi": "^1.6.1",

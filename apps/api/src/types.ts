@@ -15,6 +15,8 @@ export interface ApiKeyContext {
   environment: string;
   /** The 20-char lookup prefix — the only part of a key that may be logged. */
   prefix: string;
+  /** D30: copied onto every link this key creates; null for a bare key. */
+  pathPrefix: string | null;
 }
 
 /** Hono generics shared by every app in this Worker. */

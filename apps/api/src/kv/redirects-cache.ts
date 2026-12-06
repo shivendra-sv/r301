@@ -6,6 +6,8 @@ import type { LinkRow } from "../db/types";
 /**
  * PRD §9: `slug → {d, t, x, a}`. Single-letter keys because the redirect path
  * parses this on every request; anything more is per-request cost for nothing.
+ * D30 adds an optional `pathPrefix`, named as the ADR names it and present only
+ * on prefixed links, so every other entry stays byte-identical to v0.2.0's.
  */
 export interface RedirectEntry {
   /** destination */
@@ -16,10 +18,28 @@ export interface RedirectEntry {
   x: number | null;
   /** is_active, as stored: 1 or 0 */
   a: number;
+  /** links.path_prefix (D30). Absent — never null — when the link has none. */
+  pathPrefix?: string;
 }
 
 export function redirectEntryFor(row: LinkRow): RedirectEntry {
-  return { d: row.destination, t: row.redirect_type, x: row.expires_at, a: row.is_active };
+  const entry: RedirectEntry = {
+    d: row.destination,
+    t: row.redirect_type,
+    x: row.expires_at,
+    a: row.is_active,
+  };
+
+  if (row.path_prefix !== null) {
+    entry.pathPrefix = row.path_prefix;
+  }
+
+  return entry;
+}
+
+/** An entry without the field — every entry v0.2.0 wrote — has no prefix. */
+export function pathPrefixOf(entry: RedirectEntry): string | null {
+  return entry.pathPrefix ?? null;
 }
 
 /**

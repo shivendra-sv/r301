@@ -4,7 +4,7 @@
     "title": "r301.dev API",
     "version": "v1",
     "summary": "An API-first URL shortener with a globally distributed redirect edge.",
-    "description": "r301.dev turns long URLs into short ones and serves the redirects from the edge. There is no dashboard: this API is the product.\n\n## Two hosts\n\nThis document describes the **management API** at `api.r301.dev`. Redirects are served from a separate host — `https://r301.dev/{slug}` — which takes no API key and is not described here. A short link is live at its `short_url` the moment a create call returns.\n\n## Authentication\n\nSend an API key as `Authorization: Bearer r301_live_…` on every `/v1` route except `GET /v1/health` and `GET /v1/openapi.json`. Keys are issued out of band; there are no key-management endpoints in v1. Revocation is immediate.\n\nKeys are account-wide: every live key can read and modify every link on the account. Treat them as server-side secrets — there is no CORS, and they do not belong in a browser or a mobile app.\n\n## Conventions\n\n- **JSON only.** A request with a body must send `Content-Type: application/json`, or it is rejected with `415`.\n- **Strict requests, tolerant responses.** An unknown or misspelled field is a `400` naming the field. New response fields may be added at any time — ignore the ones you do not know rather than failing on them.\n- **Timestamps** are ISO 8601. Inputs may carry any offset and are normalised to UTC; outputs are always UTC.\n- **Every response carries `X-Request-Id`.** Error bodies echo it as `request_id`. Quote it in a support request.\n- **Errors share one shape** and one code vocabulary. Switch on `error.code`, not on the HTTP status: two codes share `409` and two share `422`.\n- **Pagination** is cursor-based. Follow `next_cursor` until it is `null`; treat the cursor as opaque.\n- **Versioning** is in the path. Breaking changes would arrive as `/v2`; everything within `/v1` is additive.\n\n## Retries and consistency\n\nBoth create endpoints honour `Idempotency-Key`, scoped to your key for 24 hours, which makes a timed-out request safe to repeat. Retries must be byte-identical to replay rather than conflict.\n\nWrites are durable before the response returns. Propagation to distant edge locations is eventually consistent, so an edit or a deletion can take up to about 60 seconds to be visible everywhere — the management API is immediately consistent, the redirect edge is not.\n\n## Limits\n\nNo per-key rate limits are enforced in v1, and no `RateLimit-*` headers are sent; the `rate_limited` code is reserved for when they arrive. A batch is capped at 100 items, tags at 10 per link, and a page at 100 links.",
+    "description": "r301.dev turns long URLs into short ones and serves the redirects from the edge. There is no dashboard: this API is the product.\n\n## Two hosts\n\nThis document describes the **management API** at `api.r301.dev`. Redirects are served from a separate host — `https://r301.dev/{slug}` — which takes no API key and is not described here. A short link is live at its `short_url` the moment a create call returns.\n\nIf your API key carries a **path prefix**, every link it creates is published as `https://r301.dev/{path_prefix}/{slug}` — the shape an SMS sender registry such as India's DLT whitelists as `https://r301.dev/{path_prefix}/`. Such a link answers at both URLs; the prefixed one only with the prefix exactly as written. Prefixes are set on the key by the operator, never in a request.\n\n## Authentication\n\nSend an API key as `Authorization: Bearer r301_live_…` on every `/v1` route except `GET /v1/health` and `GET /v1/openapi.json`. Keys are issued out of band; there are no key-management endpoints in v1. Revocation is immediate.\n\nKeys are account-wide: every live key can read and modify every link on the account. Treat them as server-side secrets — there is no CORS, and they do not belong in a browser or a mobile app.\n\n## Conventions\n\n- **JSON only.** A request with a body must send `Content-Type: application/json`, or it is rejected with `415`.\n- **Strict requests, tolerant responses.** An unknown or misspelled field is a `400` naming the field. New response fields may be added at any time — ignore the ones you do not know rather than failing on them.\n- **Timestamps** are ISO 8601. Inputs may carry any offset and are normalised to UTC; outputs are always UTC.\n- **Every response carries `X-Request-Id`.** Error bodies echo it as `request_id`. Quote it in a support request.\n- **Errors share one shape** and one code vocabulary. Switch on `error.code`, not on the HTTP status: two codes share `409` and two share `422`.\n- **Pagination** is cursor-based. Follow `next_cursor` until it is `null`; treat the cursor as opaque.\n- **Versioning** is in the path. Breaking changes would arrive as `/v2`; everything within `/v1` is additive.\n\n## Retries and consistency\n\nBoth create endpoints honour `Idempotency-Key`, scoped to your key for 24 hours, which makes a timed-out request safe to repeat. Retries must be byte-identical to replay rather than conflict.\n\nWrites are durable before the response returns. Propagation to distant edge locations is eventually consistent, so an edit or a deletion can take up to about 60 seconds to be visible everywhere — the management API is immediately consistent, the redirect edge is not.\n\n## Limits\n\nNo per-key rate limits are enforced in v1, and no `RateLimit-*` headers are sent; the `rate_limited` code is reserved for when they arrive. A batch is capped at 100 items, tags at 10 per link, and a page at 100 links.",
     "contact": {
       "name": "r301.dev",
       "url": "https://www.r301.dev"
@@ -154,8 +154,16 @@
           },
           "short_url": {
             "type": "string",
-            "description": "The full short URL, ready to paste into a message. Built from the environment's redirect host, so a link created on staging returns a staging URL — never hand-assemble this from `slug` and a hard-coded host.",
+            "description": "The full short URL, ready to paste into a message. Built from the environment's redirect host, so a link created on staging returns a staging URL, and from the link's `path_prefix` when it has one (`https://r301.dev/{path_prefix}/{slug}`) — never hand-assemble this from `slug` and a hard-coded host.",
             "example": "https://r301.dev/aB3xY9k"
+          },
+          "path_prefix": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The path prefix this link was created under, or `null` if none. It comes from the API key that created the link — it is not a request field — and it never changes afterwards, not even if the key's prefix does. When it is set, `short_url` is `https://r301.dev/{path_prefix}/{slug}`; the link also still answers at `https://r301.dev/{slug}`. The prefix is not a namespace: slugs stay unique across all links, prefixed or not. Matching is case-sensitive.",
+            "example": null
           },
           "destination": {
             "type": "string",
@@ -219,6 +227,7 @@
         "required": [
           "slug",
           "short_url",
+          "path_prefix",
           "destination",
           "redirect_type",
           "is_active",
@@ -232,6 +241,7 @@
         "example": {
           "slug": "aB3xY9k",
           "short_url": "https://r301.dev/aB3xY9k",
+          "path_prefix": null,
           "destination": "https://clinic.example.com/appt/9182?t=abc123",
           "redirect_type": 302,
           "is_active": true,
@@ -274,6 +284,7 @@
             {
               "slug": "aB3xY9k",
               "short_url": "https://r301.dev/aB3xY9k",
+              "path_prefix": null,
               "destination": "https://clinic.example.com/appt/9182?t=abc123",
               "redirect_type": 302,
               "is_active": true,
@@ -348,6 +359,7 @@
               "link": {
                 "slug": "aB3xY9k",
                 "short_url": "https://r301.dev/aB3xY9k",
+                "path_prefix": null,
                 "destination": "https://clinic.example.com/appt/9182?t=abc123",
                 "redirect_type": 302,
                 "is_active": true,
@@ -825,6 +837,7 @@
                 "example": {
                   "slug": "aB3xY9k",
                   "short_url": "https://r301.dev/aB3xY9k",
+                  "path_prefix": null,
                   "destination": "https://clinic.example.com/appt/9182?t=abc123",
                   "redirect_type": 302,
                   "is_active": true,
@@ -1191,6 +1204,7 @@
                     {
                       "slug": "aB3xY9k",
                       "short_url": "https://r301.dev/aB3xY9k",
+                      "path_prefix": null,
                       "destination": "https://clinic.example.com/appt/9182?t=abc123",
                       "redirect_type": 302,
                       "is_active": true,
@@ -1530,6 +1544,7 @@
                       "link": {
                         "slug": "aB3xY9k",
                         "short_url": "https://r301.dev/aB3xY9k",
+                        "path_prefix": null,
                         "destination": "https://clinic.example.com/appt/9182?t=abc123",
                         "redirect_type": 302,
                         "is_active": true,
@@ -1952,6 +1967,7 @@
                 "example": {
                   "slug": "aB3xY9k",
                   "short_url": "https://r301.dev/aB3xY9k",
+                  "path_prefix": null,
                   "destination": "https://clinic.example.com/appt/9182?t=abc123",
                   "redirect_type": 302,
                   "is_active": true,
@@ -2220,6 +2236,7 @@
                 "example": {
                   "slug": "aB3xY9k",
                   "short_url": "https://r301.dev/aB3xY9k",
+                  "path_prefix": null,
                   "destination": "https://clinic.example.com/appt/9182/rescheduled",
                   "redirect_type": 302,
                   "is_active": true,

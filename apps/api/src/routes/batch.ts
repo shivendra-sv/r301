@@ -164,6 +164,7 @@ export function registerBatchCreateRoute(
             kv: c.env.REDIRECTS,
             body: parsed.data,
             createdByKeyId: key.id,
+            pathPrefix: key.pathPrefix,
             at: now(),
             environment: c.env.ENVIRONMENT,
           }),

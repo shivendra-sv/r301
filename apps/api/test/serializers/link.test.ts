@@ -17,6 +17,7 @@ function row(overrides: Partial<LinkRow> = {}): LinkRow {
     created_by_key_id: 1,
     created_at: 1_788_177_600_000,
     updated_at: 1_788_177_600_000,
+    path_prefix: null,
     ...overrides,
   };
 }
@@ -26,6 +27,7 @@ describe("link serialization (api-contract §The Link resource, D26)", () => {
     expect(serializeLink(row(), [], "production")).toEqual({
       slug: "aB3xY9k",
       short_url: "https://r301.dev/aB3xY9k",
+      path_prefix: null,
       destination: "https://clinic.example.com/appt/9182",
       redirect_type: 302,
       is_active: true,
@@ -96,6 +98,25 @@ describe("link serialization (api-contract §The Link resource, D26)", () => {
       expect(serializeLink(row({ slug: "launch" }), [], environment).short_url).toBe(
         `${base}/launch`,
       );
+    });
+
+    // D30: a prefixed link's short URL carries its prefix as the first segment.
+    it.each([
+      ["production", "https://r301.dev/CURSTX/launch"],
+      ["staging", "https://staging.r301.dev/CURSTX/launch"],
+      ["local", "http://127.0.0.1:8787/CURSTX/launch"],
+    ])("puts a prefixed link under its prefix on %s", (environment, url) => {
+      const serialized = serializeLink(row({ slug: "launch", path_prefix: "CURSTX" }), [], environment);
+
+      expect(serialized.short_url).toBe(url);
+      expect(serialized.path_prefix).toBe("CURSTX");
+    });
+
+    it("keeps the bare shape for a link with no prefix", () => {
+      const serialized = serializeLink(row({ slug: "launch", path_prefix: null }), [], "production");
+
+      expect(serialized.short_url).toBe("https://r301.dev/launch");
+      expect(serialized.path_prefix).toBeNull();
     });
 
     // Silently falling back to a default would ship localhost URLs to a real

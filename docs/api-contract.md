@@ -55,6 +55,7 @@ Canonical endpoint-by-endpoint spec, derived from PRD §7–§8. This file is th
 {
   "slug": "aB3xY9k",
   "short_url": "https://r301.dev/aB3xY9k",
+  "path_prefix": null,
   "destination": "https://clinic.example.com/appt/9182?t=abc123",
   "redirect_type": 302,
   "is_active": true,
@@ -66,7 +67,9 @@ Canonical endpoint-by-endpoint spec, derived from PRD §7–§8. This file is th
 }
 ```
 
-`expires_at` and `external_id` are `null` when unset. `short_url` uses the environment's redirect host. **Counts are deliberately not part of the Link resource** — they live on the stats endpoints (§7.4 separation; D26).
+`expires_at` and `external_id` are `null` when unset. `short_url` uses the environment's redirect host.
+
+**`path_prefix` (ADR D30, 6 Dec 2026)** — copied from the creating key at creation, `null` when the key had none. It is **not a request field** (create, batch items and PATCH all reject it as unknown, D22) and it never changes afterwards, even if the key's prefix does. When set, `short_url` is `https://r301.dev/{path_prefix}/{slug}` (e.g. `https://r301.dev/CURSTX/aB3xY9k`); the link also still answers at `https://r301.dev/{slug}`. Slugs stay globally unique — the prefix is not a namespace. **Counts are deliberately not part of the Link resource** — they live on the stats endpoints (§7.4 separation; D26).
 
 ### Field constraints (PRD §7.1, §7.3, D19)
 
@@ -157,8 +160,10 @@ OpenAPI 3.1 generated from the Zod schemas (`@hono/zod-openapi`). Once served, i
 | Active link | 301/302/307/308 per `redirect_type` + `Location` (302/307: `Cache-Control: no-store`; 301/308: `public, max-age=3600`) |
 | Expired | 410, "link expired" text, `no-store` |
 | Unknown / deactivated / tombstoned | 404, minimal text, `no-store` |
+| `/{prefix}/{slug}` — link's stored `path_prefix` equals `{prefix}` exactly (D30) | exactly as `/{slug}` for that link: every row above |
+| `/{prefix}/{slug}` — any other prefix, a wrong-case prefix, or a link with no prefix (D30) | 404, minimal text, `no-store`; never counted; no KV write |
 | `/` | `302` → `https://www.r301.dev/`, `no-store` (marketing site; never counted — D29) |
 | `/robots.txt` | `Disallow: /`, `public, max-age=86400` |
 | `/favicon.ico` | 204, `public, max-age=86400` |
 
-Evaluation order: unknown/tombstoned → 404, inactive → 404, expired → 410 (deactivation outranks expiry). Slug match is exact and single-segment. Incoming query strings are dropped. `HEAD` = `GET` uncounted; other methods → 405 plain text. Only successful 30x GETs passing the UA denylist increment counts (D21).
+Evaluation order: unknown/tombstoned → 404, inactive → 404, expired → 410 (deactivation outranks expiry). Slug match is exact: one segment, or two when the first is the link's own path prefix (D30, amending D17 — prefix `^[A-Za-z0-9]{3,16}$`, case-sensitive). `/{prefix}/`, `/{prefix}` and `/a/b/c` are 404. The bare `/{slug}` serves every link, prefixed or not. Incoming query strings are dropped. `HEAD` = `GET` uncounted; other methods → 405 plain text. Only successful 30x GETs passing the UA denylist increment counts (D21).

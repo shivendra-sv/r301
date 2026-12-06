@@ -89,7 +89,7 @@ export function createAuthMiddleware(options: AuthOptions = {}): MiddlewareHandl
       throw unauthorized();
     }
 
-    c.set("key", { id: row.id, environment: row.environment, prefix });
+    c.set("key", { id: row.id, environment: row.environment, prefix, pathPrefix: row.path_prefix });
 
     const at = now();
     if (row.last_used_at === null || at - row.last_used_at > LAST_USED_STALE_AFTER_MS) {

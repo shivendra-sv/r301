@@ -1,11 +1,18 @@
 import { Hono, type Context } from "hono";
 import { findLinkBySlug } from "../db/queries";
 import { ApiError } from "../errors";
-import { getRedirect, putRedirect, redirectEntryFor, type RedirectEntry } from "../kv/redirects-cache";
+import {
+  getRedirect,
+  pathPrefixOf,
+  putRedirect,
+  redirectEntryFor,
+  type RedirectEntry,
+} from "../kv/redirects-cache";
 import { requestId } from "../middleware/request-id";
 import { createRequestLog } from "../middleware/request-log";
 import { SLUG_PATTERN } from "../schemas/fields";
 import { recordClick, shouldCount } from "../services/counting";
+import { PATH_PREFIX_PATTERN } from "../services/path-prefix";
 import { evaluateRedirect, NOT_FOUND_CACHE_CONTROL } from "../services/redirect";
 import { reportError } from "../telemetry/sentry";
 import type { AppEnv } from "../types";
@@ -80,18 +87,32 @@ async function deferCount(
   await defer(c, recordClick(c.env.DB, slug, Date.now()).catch(report));
 }
 
+/**
+ * Serves both `/:slug` and `/:pathPrefix/:slug` (D17 as amended by D30). The
+ * bare path serves every link; the prefixed path serves a link only when its
+ * stored prefix is exactly the one requested — case-sensitive, like the slug.
+ * Beyond that one check the two paths are the same code, so evaluation order,
+ * 410, query-string dropping, HEAD and counting cannot drift apart.
+ */
 function createServeSlug(report: (err: unknown) => void) {
   return async function serveSlug(c: Context<AppEnv>): Promise<Response> {
     // The generic Context is not tied to the path, so this is optional to TS;
     // an empty slug fails the pattern below and 404s like any other miss.
     const slug = c.req.param("slug") ?? "";
+    // Undefined on the bare route, which is what "no prefix requested" means.
+    const requestedPrefix = c.req.param("pathPrefix");
 
-    // Exact, single-segment match (D17). `/abc/` and `/a/b` never reach here.
+    // Exact segments only: `/abc/`, `/a/b/c` and `/P/abc/` never reach here,
+    // and a malformed segment 404s before any storage is touched.
     if (!SLUG_PATTERN.test(slug)) {
+      return notFound(c);
+    }
+    if (requestedPrefix !== undefined && !PATH_PREFIX_PATTERN.test(requestedPrefix)) {
       return notFound(c);
     }
 
     let entry = await getRedirect(c.env.REDIRECTS, slug);
+    let backfill = false;
 
     if (entry === null) {
       const row = await findLinkBySlug(c.env.DB, slug);
@@ -103,6 +124,16 @@ function createServeSlug(report: (err: unknown) => void) {
       }
 
       entry = redirectEntryFor(row);
+      backfill = true;
+    }
+
+    // Decided before the backfill: a prefix mismatch is a 404 that costs no KV
+    // write, so guessing prefixes is as cheap for us as guessing slugs.
+    if (requestedPrefix !== undefined && pathPrefixOf(entry) !== requestedPrefix) {
+      return notFound(c);
+    }
+
+    if (backfill) {
       // Any live row is backfilled, whatever its serving state — KV mirrors D1.
       await deferBackfill(c, slug, entry);
     }
@@ -167,11 +198,15 @@ export function createRedirectApp(options: RedirectAppOptions = {}): Hono<AppEnv
   );
   app.on(["GET", "HEAD"], "/favicon.ico", (c) => respond(c, 204, "public, max-age=86400", null));
 
-  app.on(["GET", "HEAD"], "/:slug", createServeSlug(report));
+  const serveSlug = createServeSlug(report);
+
+  app.on(["GET", "HEAD"], "/:slug", serveSlug);
+  app.on(["GET", "HEAD"], "/:pathPrefix/:slug", serveSlug);
 
   // Registered after the method handlers, so only an unhandled method lands
   // here (the same contract as the API surface's methodNotAllowed).
   app.all("/:slug", (c) => respond(c, 405, "no-store", "Method not allowed"));
+  app.all("/:pathPrefix/:slug", (c) => respond(c, 405, "no-store", "Method not allowed"));
   app.all("/", (c) => respond(c, 405, "no-store", "Method not allowed"));
 
   app.notFound((c) => notFound(c));
