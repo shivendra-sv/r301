@@ -15,8 +15,8 @@ const REDIRECT_HOSTS = new Set(["r301.dev", "staging.r301.dev"]);
 
 /**
  * Surface routing is by hostname (design.md §1). Anywhere else — local dev,
- * tests — both surfaces are reachable: `/v1` is reserved and slugs are
- * single-segment, so the two can never collide.
+ * tests — both surfaces are reachable: `/v1` is reserved as a slug and refused
+ * as a path prefix (D30), so `/v1/...` can never be a redirect.
  */
 function isApiRequest(hostname: string, pathname: string): boolean {
   if (API_HOSTS.has(hostname)) {

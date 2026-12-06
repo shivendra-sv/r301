@@ -146,6 +146,29 @@ describe("redirect-path log line (D21, D23)", () => {
     expect(lines[0]).not.toContain("abc123");
     expect(parsed().route).toBe("/:slug");
   });
+
+  // D30 allows the prefix to be logged, but the route template is all the line
+  // needs; the destination and the slug stay out exactly as on the bare path.
+  it("logs a prefixed request by its route template, without destination or slug", async () => {
+    await testEnv.REDIRECTS.put(
+      "abc123",
+      JSON.stringify({
+        d: "https://clinic.example.com/appt/9182?sig=xyz",
+        t: 302,
+        x: null,
+        a: 1,
+        pathPrefix: "CURSTX",
+      }),
+    );
+
+    const res = await hit("/CURSTX/abc123?t=secret", { "User-Agent": WHATSAPP_UA });
+
+    expect(res.status).toBe(302);
+    expect(parsed().route).toBe("/:pathPrefix/:slug");
+    expect(lines[0]).not.toContain("clinic.example.com");
+    expect(lines[0]).not.toContain("abc123");
+    expect(lines[0]).not.toContain("secret");
+  });
 });
 
 // The API surface keeps the narrower allowlist: D21 scopes the UA to redirects.
